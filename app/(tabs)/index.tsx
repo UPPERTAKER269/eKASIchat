@@ -1,48 +1,27 @@
-import { ScrollView, Text, View, TouchableOpacity } from "react-native";
-
-import { ScreenContainer } from "@/components/screen-container";
-
-/**
- * Home Screen - NativeWind Example
- *
- * This template uses NativeWind (Tailwind CSS for React Native).
- * You can use familiar Tailwind classes directly in className props.
- *
- * Key patterns:
- * - Use `className` instead of `style` for most styling
- * - Theme colors: use tokens directly (bg-background, text-foreground, bg-primary, etc.); no dark: prefix needed
- * - Responsive: standard Tailwind breakpoints work on web
- * - Custom colors defined in tailwind.config.js
- */
-export default function HomeScreen() {
-  return (
-    <ScreenContainer className="p-6">
-      <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        <View className="flex-1 gap-8">
-          {/* Hero Section */}
-          <View className="items-center gap-2">
-            <Text className="text-4xl font-bold text-foreground">Welcome</Text>
-            <Text className="text-base text-muted text-center">
-              Edit app/(tabs)/index.tsx to get started
-            </Text>
-          </View>
-
-          {/* Example Card */}
-          <View className="w-full max-w-sm self-center bg-surface rounded-2xl p-6 shadow-sm border border-border">
-            <Text className="text-lg font-semibold text-foreground mb-2">NativeWind Ready</Text>
-            <Text className="text-sm text-muted leading-relaxed">
-              Use Tailwind CSS classes directly in your React Native components.
-            </Text>
-          </View>
-
-          {/* Example Button */}
-          <View className="items-center">
-            <TouchableOpacity className="bg-primary px-6 py-3 rounded-full active:opacity-80">
-              <Text className="text-background font-semibold">Get Started</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </ScrollView>
-    </ScreenContainer>
-  );
+import React,{useState} from 'react';
+import {ActivityIndicator,FlatList,Pressable,RefreshControl,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import type {Conversation} from '@/shared/chat';
+import {useChat} from '@/lib/chat-context';
+import {Avatar,Button,C,EmptyMark,Field,Icon,IconButton,Notice,Wordmark,s} from '@/components/ekasi/ui';
+import AuthScreen from '@/components/ekasi/AuthScreen';
+import PeopleScreen,{NewChatSheet} from '@/components/ekasi/PeopleScreen';
+import ConversationScreen from '@/components/ekasi/ConversationScreen';
+import SettingsScreen from '@/components/ekasi/SettingsScreen';
+type Tab='chats'|'people'|'groups'|'settings';
+const tabItems=[{key:'chats' as Tab,label:'Chats',icon:'chatbubbles-outline',active:'chatbubbles'},{key:'people' as Tab,label:'People',icon:'people-outline',active:'people'},{key:'groups' as Tab,label:'Groups',icon:'albums-outline',active:'albums'},{key:'settings' as Tab,label:'Settings',icon:'settings-outline',active:'settings'}];
+function preview(c:Conversation){const m=c.lastMessage;if(!m)return'Say the first hello';if(m.kind==='text')return m.text;return {voice:'Voice note',image:'Photo',video:'Video',document:m.fileName||'Document'}[m.kind];}
+function timeLabel(c:Conversation){if(!c.lastMessage)return'';const d=new Date(c.lastMessage.createdAt);return d.toDateString()===new Date().toDateString()?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short'});}
+function CompleteProfile(){const{client,error,reloadMe,refresh,logout,setError}=useChat();const[name,setName]=useState('');const[username,setUsername]=useState('');const[busy,setBusy]=useState(false);async function save(){setBusy(true);try{if(!name.trim()||!/^[a-z0-9_]{3,30}$/.test(username))throw new Error('Enter your name and a username with 3–30 lowercase letters, numbers or underscores.');const result=await client?.auth.updateUser({data:{name:name.trim(),username}});if(result?.error)throw result.error;await reloadMe();await refresh();setError(null);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}return <ScrollView contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:30,gap:22,maxWidth:500,width:'100%',alignSelf:'center'}}><Wordmark large/><Text style={s.title}>Make it yours.</Text><Text style={s.body}>Finish your profile so your people can find you. If your username was taken while you confirmed your email, choose a different one.</Text>{error&&<Notice text={error} error/>}<Field label="YOUR NAME" value={name} onChangeText={setName} placeholder="Your name"/><Field label="USERNAME" value={username} onChangeText={v=>setUsername(v.toLowerCase().replace(/\s/g,''))} placeholder="your_name" autoCapitalize="none"/><Button title="Save my profile" busy={busy} onPress={()=>void save()}/><Button title="Log out" secondary onPress={()=>void logout().catch(e=>setError(e.message))}/></ScrollView>;}
+export default function HomeScreen(){const{session,me,booting,error,conversations,refresh,connected,setError,recovering}=useChat();const[tab,setTab]=useState<Tab>('chats');const[selected,setSelected]=useState<Conversation|null>(null);const[newChat,setNewChat]=useState(false);const[query,setQuery]=useState('');const[filter,setFilter]=useState('All');const[refreshing,setRefreshing]=useState(false);const insets=useSafeAreaInsets();const{width}=useWindowDimensions();const wide=width>=900;
+ if(booting)return <View style={{flex:1,backgroundColor:C.bg,alignItems:'center',justifyContent:'center',gap:24}}><Wordmark large/><ActivityIndicator color={C.forest}/><Text style={s.eyebrow}>CONNECT. CHAT. BELONG.</Text></View>;
+ if(recovering)return <AuthScreen reset/>;
+ if(!session)return <AuthScreen/>;
+ if(!me)return error?<CompleteProfile/>:<View style={{flex:1,alignItems:'center',justifyContent:'center',gap:16,backgroundColor:C.bg}}><Wordmark large/><ActivityIndicator color={C.forest}/><Text style={s.body}>Opening your space…</Text></View>;
+ const unread=conversations.reduce((sum,c)=>sum+c.unread,0);const rows=conversations.filter(c=>(tab!=='groups'||c.kind==='group')&&(filter!=='Unread'||c.unread>0)&&(filter!=='Groups'||c.kind==='group')&&(!query||`${c.name} ${c.peer?.username??''}`.toLowerCase().includes(query.toLowerCase())));
+ const open=(c:Conversation)=>{setSelected(c);setNewChat(false);};
+ const doRefresh=async()=>{setRefreshing(true);try{await refresh();setError(null);}catch(e){setError((e as Error).message);}finally{setRefreshing(false);}};
+ const dashboard=<View style={{flex:1,backgroundColor:C.bg}}><View style={{paddingTop:Math.max(insets.top,22),paddingHorizontal:26,paddingBottom:22,borderBottomWidth:1,borderColor:C.line}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Wordmark/><Pressable accessibilityLabel="Open my profile" onPress={()=>setTab('settings')}><Avatar name={me.name} url={me.avatarUrl} size={36}/></Pressable></View><View style={{flexDirection:'row',alignItems:'flex-end',justifyContent:'space-between',marginTop:32}}><View><Text style={s.eyebrow}>{tab==='groups'?'BETTER TOGETHER':'YOUR EVERYDAY CONNECTIONS'}</Text><Text style={[s.title,{fontSize:36,marginTop:8}]}>{tab==='groups'?'Your circles.':'Conversations.'}<Text style={{color:C.forest}}>·</Text></Text></View><IconButton name="create-outline" label={tab==='groups'?'Create a group':'Start a new chat'} style={{backgroundColor:C.green,width:48,height:48,borderRadius:17}} onPress={()=>setNewChat(true)}/></View><View style={{marginTop:22}}><Field placeholder="Search your conversations" value={query} onChangeText={setQuery} style={{paddingLeft:43,borderRadius:16,backgroundColor:'#ECEFE6',borderWidth:0}}/><View style={{position:'absolute',left:15,top:17}}><Icon name="search" size={19} color={C.muted}/></View></View><View style={{flexDirection:'row',gap:8,marginTop:17}}>{(tab==='groups'?['All','Unread']:['All','Unread','Groups']).map(v=><Pressable accessibilityRole="tab" accessibilityState={{selected:filter===v}} key={v} onPress={()=>setFilter(v)} style={{paddingHorizontal:18,paddingVertical:10,borderRadius:22,backgroundColor:filter===v?C.ink:'transparent',borderWidth:filter===v?0:1,borderColor:C.line}}><Text style={{fontSize:12,fontWeight:'600',color:filter===v?C.white:C.muted}}>{v}{v==='Unread'&&unread>0?`  ${unread}`:''}</Text></Pressable>)}</View></View>{!!error&&<View style={{padding:16}}><Notice error text={error}/></View>}<FlatList data={rows} keyExtractor={c=>String(c.id)} contentContainerStyle={{flexGrow:1,paddingHorizontal:26,paddingBottom:95}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void doRefresh()} tintColor={C.forest}/>} renderItem={({item:c})=><Pressable onPress={()=>open(c)} style={({pressed})=>[{paddingVertical:20,borderBottomWidth:1,borderColor:C.line,flexDirection:'row',gap:14,alignItems:'center',opacity:pressed?.65:1}]}><Avatar name={c.name} url={c.avatarUrl} online={c.peer?.online} group={c.kind==='group'} size={54}/><View style={{flex:1,gap:7}}><View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}><Text numberOfLines={1} style={{fontSize:16,fontWeight:c.unread?'700':'600',color:C.ink,flex:1}}>{c.name}</Text><Text style={{fontSize:10,color:c.unread?C.forest:C.muted}}>{timeLabel(c)}</Text></View><View style={{flexDirection:'row',alignItems:'center',gap:7}}>{c.lastMessage?.senderId===me.id&&<Icon name={c.lastMessage.status==='sent'?'checkmark':'checkmark-done'} size={13} color={c.lastMessage.status==='read'?'#285F9B':C.muted}/>}<Text numberOfLines={1} style={{fontSize:12,color:c.unread?C.ink:C.muted,flex:1}}>{preview(c)}</Text>{c.unread>0&&<View style={{minWidth:21,height:21,borderRadius:12,backgroundColor:C.green,alignItems:'center',justifyContent:'center',paddingHorizontal:6}}><Text style={{fontSize:10,fontWeight:'700',color:C.ink}}>{c.unread>99?'99+':c.unread}</Text></View>}</View></View></Pressable>} ListEmptyComponent={<View style={{flex:1,justifyContent:'center',alignItems:'center',paddingVertical:40}}><EmptyMark/><Text style={{fontSize:25,lineHeight:31,fontWeight:'700',letterSpacing:-.6,color:C.ink,textAlign:'center'}}>{query?'Nothing by that name.':filter==='Unread'?'All caught up.':tab==='groups'?'Good things happen\nin good company.':'A quiet space.\nA world of possibilities.'}</Text><Text style={[s.body,{textAlign:'center',maxWidth:270,marginTop:13,marginBottom:24}]}>{query?'Try another name or clear your search.':filter==='Unread'?'Your unread conversations will appear here.':tab==='groups'?'Bring your friends, family or community into one conversation.':'Your chats will live here. Find someone you know and say the first hello.'}</Text>{!query&&filter!=='Unread'&&<Button title={tab==='groups'?'Create your first group':'Find your people'} icon="arrow-forward" onPress={()=>setNewChat(true)}/>}<View style={{flexDirection:'row',alignItems:'center',gap:6,marginTop:30}}><Icon name="lock-closed-outline" size={11} color={C.muted}/><Text style={{fontSize:10,color:C.muted}}>Real people. Private conversations.</Text></View></View>}/><View style={{position:'absolute',bottom:17,left:26,right:26,flexDirection:'row',alignItems:'center',justifyContent:'space-between',pointerEvents:'none'}}><Text style={{fontSize:8,letterSpacing:2,color:C.muted}}>CONNECT. CHAT. BELONG.</Text><View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{width:5,height:5,borderRadius:4,backgroundColor:connected?C.forest:'#A78C57'}}/><Text style={{fontSize:9,color:C.muted}}>{connected?'Connected':'Reconnecting'}</Text></View></View></View>;
+ const content=<View style={{flex:1}}>{tab==='settings'?<View style={{flex:1,paddingTop:Math.max(insets.top,14)}}><SettingsScreen/></View>:tab==='people'?<View style={{flex:1,paddingTop:Math.max(insets.top,14)}}><PeopleScreen onOpen={open}/></View>:dashboard}<View style={{flexDirection:'row',paddingTop:11,paddingBottom:Math.max(insets.bottom,14),backgroundColor:C.white,borderTopWidth:1,borderColor:C.line}}>{tabItems.map(t=><Pressable accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{selected:tab===t.key}} key={t.key} onPress={()=>{setTab(t.key);setFilter('All');setSelected(null);}} style={{flex:1,alignItems:'center',gap:5,paddingVertical:5}}><View style={{paddingHorizontal:16,paddingVertical:5,borderRadius:18,backgroundColor:tab===t.key?C.green:'transparent'}}><Icon name={(tab===t.key?t.active:t.icon) as any} size={21}/>{t.key==='chats'&&unread>0&&<View style={{position:'absolute',top:0,right:10,width:8,height:8,borderRadius:5,backgroundColor:C.forest,borderWidth:1,borderColor:C.white}}/>}</View><Text style={{fontSize:9,fontWeight:tab===t.key?'700':'500',color:tab===t.key?C.ink:C.muted}}>{t.label}</Text></Pressable>)}</View></View>;
+ return <View style={{flex:1,backgroundColor:C.bg}}>{wide?<View style={{flex:1,flexDirection:'row'}}><View style={{width:390,borderRightWidth:1,borderColor:C.line}}>{content}</View><View style={{flex:1}}>{selected?<ConversationScreen key={selected.id} initial={selected} onBack={()=>{setSelected(null);void refresh().catch(()=>{});}} onOpen={open}/>:<View style={{flex:1,alignItems:'center',justifyContent:'center',padding:50}}><EmptyMark/><Wordmark large/><Text style={{fontSize:32,fontWeight:'600',color:C.ink,letterSpacing:-1,marginTop:26,textAlign:'center'}}>Less distance. More connection.</Text><Text style={[s.body,{maxWidth:340,textAlign:'center',marginTop:13}]}>Pick a conversation or find your people.{"\n"}Your next hello is right here.</Text><Text style={{position:'absolute',bottom:34,fontSize:9,letterSpacing:3,color:C.muted}}>BY VUKAHLE PRODUCTIONS</Text></View>}</View></View>:selected?<ConversationScreen key={selected.id} initial={selected} onBack={()=>{setSelected(null);void refresh().catch(()=>{});}} onOpen={open}/>:content}<NewChatSheet visible={newChat} onClose={()=>setNewChat(false)} onOpen={open} groupDefault={tab==='groups'}/></View>;
 }

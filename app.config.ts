@@ -59,10 +59,11 @@ const publicRuntime = {
   apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
 };
 
-const config: ExpoConfig = {
+const config: ExpoConfig & { logoUrl: string } = {
   name: env.appName,
   slug: env.appSlug,
   version: "1.0.0",
+  logoUrl: "./assets/images/icon.png",
   extra: publicRuntime,
   orientation: "portrait",
   icon: "./assets/images/icon.png",
