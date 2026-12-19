@@ -31,6 +31,7 @@ import {
 import { ProfileSheet, UserRow, UserSearch } from "./PeopleScreen";
 import { AttachmentPicker, MessageMedia } from "./ChatMedia";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { useCall } from "@/lib/call-context";
 function messageDay(date: string) {
   const d = new Date(date);
   return d.toLocaleDateString(undefined, {
@@ -146,6 +147,7 @@ export default function ConversationScreen({
   onOpen: (c: Conversation) => void;
 }) {
   const { me, socket, revision, refresh } = useChat();
+  const { startCall, activeCall, incomingCall } = useCall();
   const [c, setC] = useState(initial);
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -350,6 +352,22 @@ export default function ConversationScreen({
               </Text>
             </View>
           </Pressable>
+          {c.kind === "direct" && (
+            <>
+              <IconButton
+                name="call-outline"
+                label={`Voice call ${c.name}`}
+                disabled={!!activeCall || !!incomingCall}
+                onPress={() => void startCall(c, "audio")}
+              />
+              <IconButton
+                name="videocam-outline"
+                label={`Video call ${c.name}`}
+                disabled={!!activeCall || !!incomingCall}
+                onPress={() => void startCall(c, "video")}
+              />
+            </>
+          )}
           <IconButton
             name="information-circle-outline"
             label="Conversation details"

@@ -73,8 +73,10 @@ const config: ExpoConfig & { logoUrl: string } = {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
     "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
+      "ITSAppUsesNonExemptEncryption": false,
+      "NSCameraUsageDescription": "eKASIchat uses your camera for video calls.",
+      "NSMicrophoneUsageDescription": "eKASIchat uses your microphone for voice and video calls."
+    }
   },
   android: {
     adaptiveIcon: {
@@ -85,7 +87,7 @@ const config: ExpoConfig & { logoUrl: string } = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: ["POST_NOTIFICATIONS", "CAMERA", "RECORD_AUDIO"],
     intentFilters: [
       {
         action: "VIEW",
@@ -112,6 +114,13 @@ const config: ExpoConfig & { logoUrl: string } = {
       "expo-audio",
       {
         microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone.",
+      },
+    ],
+    [
+      "./plugins/withWebRTC.js",
+      {
+        cameraPermission: "Allow $(PRODUCT_NAME) to use your camera for calls.",
+        microphonePermission: "Allow $(PRODUCT_NAME) to use your microphone for calls.",
       },
     ],
     [

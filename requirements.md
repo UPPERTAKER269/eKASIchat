@@ -12,8 +12,9 @@ Build an Expo native mobile app for Android and iPhone, with a responsive web Pr
 - Upload photos, videos and documents; preview images/video and open documents.
 - Create groups, name/photo, add and remove members with admin authorization.
 - Unread counters, new-message notifications, notification settings and privacy controls for last seen/read receipts.
+- One-to-one real-time voice and video calls from private conversation headers, with incoming-call answer/decline, mute, camera toggle and hang-up controls.
 - Authentication and conversation membership authorization on all private reads, writes, sockets and media downloads.
 - Mobile-first one-handed portrait UI, accessible controls, loading/error states and no dead controls.
 
 ## Delivery boundaries
-Native release builds are user-initiated in Manus Dashboard; do not claim an APK or App Store release exists. Password-recovery delivery requires a configured email delivery service; fail honestly if not configured, never expose reset tokens in API responses. Native microphone permissions, background push delivery and phone interoperability require device validation. Do not claim end-to-end encryption; conversations are access-controlled on the server.
+Native release builds are user-initiated in Manus Dashboard; do not claim an APK or App Store release exists. Password-recovery delivery requires a configured email delivery service; fail honestly if not configured, never expose reset tokens in API responses. Native microphone/camera permissions, WebRTC calling, background push delivery and phone interoperability require device validation. Calls use authenticated Socket.IO signaling and direct WebRTC media; a TURN relay is not provisioned in this MVP, so some restrictive networks may need a future TURN service. Do not claim end-to-end encryption; conversations and call signaling are access-controlled on the server, while WebRTC media is peer-to-peer encrypted in transit by the WebRTC stack.

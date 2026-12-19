@@ -1,4 +1,5 @@
 import type { Server as HttpServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { Server } from "socket.io";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -7,6 +8,24 @@ import { isLoopbackApiHost, trustedExpoWebOrigins } from "../_core/cors";
 import { authenticate } from "./auth";
 import { ChatError, database } from "./common";
 import { ChatService } from "./service";
+
+const callInviteSchema = z.object({
+  conversationId: z.number().int().positive(),
+  mode: z.enum(["audio", "video"]),
+}).strict();
+const callActionSchema = z.object({ callId: z.string().uuid() }).strict();
+const callSignalSchema = z.object({
+  callId: z.string().uuid(),
+  signal: z.unknown(),
+}).strict();
+type CallMode = "audio" | "video";
+type ActiveCall = {
+  callId: string;
+  conversationId: number;
+  callerId: number;
+  calleeId: number;
+  mode: CallMode;
+};
 
 export function attachChatSockets(server: HttpServer, service: ChatService) {
   const io = new Server(server, {
@@ -42,6 +61,7 @@ export function attachChatSockets(server: HttpServer, service: ChatService) {
   });
   const room = (userId: number) => `user:${userId}`;
   const conversationRoom = (id: number) => `conversation:${id}`;
+  const calls = new Map<string, ActiveCall>();
   service.changed = async (conversationId, userIds) => {
     const ids = conversationId
       ? await service.memberIds(conversationId)
@@ -150,6 +170,88 @@ export function attachChatSockets(server: HttpServer, service: ChatService) {
     expiry.unref();
     let joined = false;
     let lastTypingAt = 0;
+    const ownCalls = () =>
+      [...calls.values()].filter(
+        (call) => call.callerId === userId || call.calleeId === userId,
+      );
+    const otherUser = (call: ActiveCall) =>
+      call.callerId === userId ? call.calleeId : call.callerId;
+    const ensureCallParticipant = (callId: string) => {
+      const call = calls.get(callId);
+      if (!call || (call.callerId !== userId && call.calleeId !== userId))
+        throw new ChatError(404, "This call is no longer available.");
+      return call;
+    };
+    socket.on("call:invite", (payload: unknown, ack?: (result: unknown) => void) => {
+      void (async () => {
+        const input = callInviteSchema.parse(payload);
+        await service.member(input.conversationId, userId);
+        const ids = await service.memberIds(input.conversationId);
+        const peers = ids.filter((id) => id !== userId);
+        if (peers.length !== 1)
+          throw new ChatError(400, "Calls are currently available for private chats only.");
+        if (ownCalls().length)
+          throw new ChatError(409, "You are already in a call.");
+        const call: ActiveCall = {
+          callId: randomUUID(),
+          conversationId: input.conversationId,
+          callerId: userId,
+          calleeId: peers[0],
+          mode: input.mode,
+        };
+        calls.set(call.callId, call);
+        const caller = await service.publicUser(account);
+        io.to(room(call.calleeId)).emit("call:incoming", {
+          callId: call.callId,
+          conversationId: call.conversationId,
+          mode: call.mode,
+          caller,
+        });
+        ack?.({ ok: true, callId: call.callId });
+      })().catch((error) => {
+        ack?.({ ok: false, error: error instanceof Error ? error.message : "Could not start the call." });
+      });
+    });
+    socket.on("call:accept", (payload: unknown, ack?: (result: unknown) => void) => {
+      try {
+        const call = ensureCallParticipant(callActionSchema.parse(payload).callId);
+        if (call.calleeId !== userId) throw new ChatError(403, "Only the invited person can accept this call.");
+        io.to(room(call.callerId)).emit("call:accepted", { callId: call.callId });
+        ack?.({ ok: true });
+      } catch (error) {
+        ack?.({ ok: false, error: error instanceof Error ? error.message : "Could not accept the call." });
+      }
+    });
+    socket.on("call:reject", (payload: unknown) => {
+      try {
+        const call = ensureCallParticipant(callActionSchema.parse(payload).callId);
+        calls.delete(call.callId);
+        io.to(room(otherUser(call))).emit("call:rejected", { callId: call.callId });
+      } catch {
+        /* Calls can expire while a notification is on screen. */
+      }
+    });
+    socket.on("call:signal", (payload: unknown) => {
+      try {
+        const input = callSignalSchema.parse(payload);
+        const call = ensureCallParticipant(input.callId);
+        io.to(room(otherUser(call))).emit("call:signal", {
+          callId: call.callId,
+          signal: input.signal,
+        });
+      } catch {
+        /* Invalid or unauthorized signaling is discarded. */
+      }
+    });
+    socket.on("call:end", (payload: unknown) => {
+      try {
+        const call = ensureCallParticipant(callActionSchema.parse(payload).callId);
+        calls.delete(call.callId);
+        io.to(room(otherUser(call))).emit("call:ended", { callId: call.callId });
+      } catch {
+        /* Ending an already-ended call is idempotent. */
+      }
+    });
     socket.on("typing", (payload: unknown) => {
       void (async () => {
         if (Date.now() >= expiresAt) {
@@ -177,6 +279,10 @@ export function attachChatSockets(server: HttpServer, service: ChatService) {
     });
     socket.on("disconnect", () => {
       clearTimeout(expiry);
+      for (const call of ownCalls()) {
+        calls.delete(call.callId);
+        io.to(room(otherUser(call))).emit("call:ended", { callId: call.callId });
+      }
       if (!joined) return;
       const count = Math.max(0, (onlineCounts.get(userId) || 1) - 1);
       if (count) {
