@@ -142,7 +142,20 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     };
   }, [attempt]);
   useEffect(() => {
-    if (!session) return;
+    if (!client) return;
+    const syncAutoRefresh = (state: string | null | undefined) => {
+      if (state === "active") client.auth.startAutoRefresh();
+      else client.auth.stopAutoRefresh();
+    };
+    syncAutoRefresh(AppState.currentState);
+    const subscription = AppState.addEventListener("change", syncAutoRefresh);
+    return () => {
+      subscription.remove();
+      client.auth.stopAutoRefresh();
+    };
+  }, [client]);
+  useEffect(() => {
+    if (!session || !client) return;
     let active = true;
     setError(null);
     void Promise.all([reloadMe(), refresh()]).catch((e) => {
@@ -177,9 +190,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }, 20000);
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") {
-        s.connect();
-        setRevision((v) => v + 1);
-        void refresh().catch(() => {});
+        void (async () => {
+          // A mobile app may have been suspended past the access-token lifetime.
+          // Refresh before reconnecting Socket.IO so the server never sees a stale token.
+          const result = await client.auth.refreshSession();
+          if (!active || result.error) {
+            if (active && result.error)
+              setError("Your session could not be refreshed. Please try again.");
+            return;
+          }
+          s.connect();
+          setRevision((v) => v + 1);
+          void refresh().catch(() => {});
+        })();
       } else {
         s.disconnect();
       }
@@ -192,7 +215,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setSocket(null);
       setConnected(false);
     };
-  }, [session?.access_token, reloadMe, refresh]);
+  }, [client, session?.access_token, reloadMe, refresh]);
   const logout = async () => {
     setError(null);
     const result = await client?.auth.signOut();
