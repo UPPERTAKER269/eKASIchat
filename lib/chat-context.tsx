@@ -116,10 +116,21 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
               );
           }
         };
-        const initial = await Linking.getInitialURL();
-        if (initial) await handleUrl(initial);
-        if (Platform.OS === "web" && typeof window !== "undefined")
-          await handleUrl(window.location.href);
+        // Do not hold the first screen hostage while the OS checks for a
+        // deep-link. Normal launches have no link, and this lookup can be
+        // noticeably slow on a cold native start.
+        void Linking.getInitialURL()
+          .then((initial) => {
+            if (initial) void handleUrl(initial);
+          })
+          .catch(() => {});
+        if (
+          Platform.OS === "web" &&
+          typeof window !== "undefined" &&
+          (window.location.search.includes("code=") ||
+            window.location.hash.includes("access_token="))
+        )
+          void handleUrl(window.location.href);
         const links = Linking.addEventListener(
           "url",
           ({ url }) => void handleUrl(url),
