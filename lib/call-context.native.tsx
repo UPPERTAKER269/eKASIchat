@@ -119,10 +119,17 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       setError("Voice and video calls are available for private chats only.");
       return;
     }
+    if (!socket.connected) {
+      setError("The messaging connection is offline. Wait for Connected and try again.");
+      return;
+    }
     if (activeRef.current || incomingRef.current) return;
     try {
-      const result = await new Promise<{ ok: boolean; callId?: string; error?: string }>((resolve) => {
-        socket.emit("call:invite", { conversationId: conversation.id, mode }, resolve);
+      const result = await new Promise<{ ok: boolean; callId?: string; error?: string }>((resolve, reject) => {
+        socket.timeout(8000).emit("call:invite", { conversationId: conversation.id, mode }, (error: Error | null, response: { ok: boolean; callId?: string; error?: string }) => {
+          if (error) reject(new Error("The call server did not respond. Check your connection and try again."));
+          else resolve(response);
+        });
       });
       if (!result.ok || !result.callId) throw new Error(result.error || "Could not start the call.");
       const call: CallState = { callId: result.callId, conversationId: conversation.id, peer: conversation.peer, mode, direction: "outgoing", status: "calling", localStream: null, remoteStream: null, muted: false, cameraOff: false };
