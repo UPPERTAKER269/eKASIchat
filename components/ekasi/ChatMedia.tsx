@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import * as DocumentPicker from "expo-document-picker";
 import { File as NativeFile } from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import * as ImagePicker from "expo-image-picker";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -40,6 +41,39 @@ function timeLabel(seconds: number): string {
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function useCachedVoiceUri(messageId: number, remoteUri: string) {
+  const [source, setSource] = useState<string | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    if (Platform.OS === "web") {
+      setSource(remoteUri);
+      return () => {
+        mounted = false;
+      };
+    }
+    void (async () => {
+      try {
+        const directory = `${FileSystem.cacheDirectory}ekasichat-voice/`;
+        const fileUri = `${directory}${messageId}.audio`;
+        const cached = await FileSystem.getInfoAsync(fileUri);
+        if (cached.exists) {
+          if (mounted) setSource(fileUri);
+          return;
+        }
+        await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        const downloaded = await FileSystem.downloadAsync(remoteUri, fileUri);
+        if (mounted) setSource(downloaded.uri);
+      } catch {
+        if (mounted) setSource(remoteUri);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [messageId, remoteUri]);
+  return source;
 }
 
 function UnavailableMedia({
@@ -206,15 +240,18 @@ const AUDIO_ICON_BARS = [
 ];
 
 function VoiceMessage({
+  messageId,
   uri,
   duration,
   onError,
 }: {
+  messageId: number;
   uri: string;
   duration: number | null;
   onError?: (message: string) => void;
 }) {
-  const player = useAudioPlayer(uri, { updateInterval: 200 });
+  const source = useCachedVoiceUri(messageId, uri);
+  const player = useAudioPlayer(source, { updateInterval: 200 });
   const status = useAudioPlayerStatus(player);
   const [seeking, setSeeking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -236,6 +273,14 @@ function VoiceMessage({
       onError?.(EXPIRED_MEDIA);
     }
   }, [onError, status.error]);
+
+  if (!source)
+    return (
+      <View style={[styles.voice, styles.voiceLoading]}>
+        <ActivityIndicator size="small" color={colors.forest} />
+        <Text style={styles.helper}>Downloading once…</Text>
+      </View>
+    );
 
   const seek = async (seconds: number) => {
     if (!status.isLoaded || seeking) return;
@@ -375,6 +420,7 @@ export function MessageMedia({ message, onError }: MessageMediaProps) {
     return (
       <VoiceMessage
         key={key}
+        messageId={message.id}
         uri={uri}
         duration={message.duration}
         onError={onError}
@@ -919,6 +965,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 8,
   },
+  voiceLoading: { minHeight: 60, justifyContent: "center" },
   audioButton: {
     width: 44,
     height: 44,

@@ -72,6 +72,7 @@ const config: ExpoConfig & { logoUrl: string } = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
+    buildNumber: "1",
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
       "NSCameraUsageDescription": "eKASIchat uses your camera for video calls.",
@@ -87,6 +88,7 @@ const config: ExpoConfig & { logoUrl: string } = {
     },
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
+    versionCode: 1,
     permissions: ["POST_NOTIFICATIONS", "CAMERA", "RECORD_AUDIO"],
     intentFilters: [
       {

@@ -22,5 +22,8 @@ Considered: Township editorial modernism (0.07), cobalt digital zine (0.04), mon
 - Wordmark: eKASI in bold ink with chat in green/forest; overlapping speech-bubble mark with three connection dots, no phone icon.
 - Brand color: community green #B7E66B.
 
+## Release and publishing
+The release target is version 1.0.0 with Android versionCode 1 and iOS buildNumber 1. The Android package is `space.manus.ekasichat.t001468157487437`. Native APK/AAB and iOS builds must be started from the Manus Dashboard so the managed signing credentials are used; private keystores and passwords are never committed or pasted into chat. Uptodown’s official developer console is https://developers.uptodown.com/ and its developer terms are https://en.uptodown.com/developers-zone/services. Uptodown requires a registered and activated Developer Account, accurate application information and materials, contact/support information, age-rating/privacy information, a working installable application, and compliance with its current review/publication criteria.
+
 ## Reliability and verification
 Persistent backend authorization/integration tests in isolated ephemeral MySQL, no writes of test accounts into managed production database. Typecheck and finite Expo web export, API and Metro health checks; no initial browser automation. Native-only capabilities explicitly require device testing. Save intended working implementation to canonical origin/main.

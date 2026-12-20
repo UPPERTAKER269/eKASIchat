@@ -32,6 +32,8 @@ import { ProfileSheet, UserRow, UserSearch } from "./PeopleScreen";
 import { AttachmentPicker, MessageMedia } from "./ChatMedia";
 import { VoiceRecorder } from "./VoiceRecorder";
 import { useCall } from "@/lib/call-context";
+import { getChatWallpaper, type ChatWallpaper } from "@/lib/chat-wallpapers";
+import { ChatWallpaperSheet } from "./ChatWallpaper";
 function messageDay(date: string) {
   const d = new Date(date);
   return d.toLocaleDateString(undefined, {
@@ -159,11 +161,16 @@ export default function ConversationScreen({
   const [info, setInfo] = useState(false);
   const [profile, setProfile] = useState<PublicUser | null>(null);
   const [typing, setTyping] = useState<number[]>([]);
+  const [wallpaper, setWallpaper] = useState<ChatWallpaper | null>(null);
+  const [wallpaperOpen, setWallpaperOpen] = useState(false);
   const list = useRef<FlatList<Message>>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timeouts = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
   const insets = useSafeAreaInsets();
   const alive = useRef(true);
+  useEffect(() => {
+    void getChatWallpaper(initial.id).then(setWallpaper);
+  }, [initial.id]);
   const load = useCallback(async () => {
     const [conversation, rows] = await Promise.all([
       api<Conversation>(`/conversations/${initial.id}`),
@@ -295,7 +302,7 @@ export default function ConversationScreen({
           : "Private conversation";
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: C.bg }}
+      style={{ flex: 1, backgroundColor: wallpaper?.color ?? C.bg }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={0}
     >
@@ -369,6 +376,11 @@ export default function ConversationScreen({
             </>
           )}
           <IconButton
+            name="color-palette-outline"
+            label="Change chat wallpaper"
+            onPress={() => setWallpaperOpen(true)}
+          />
+          <IconButton
             name="information-circle-outline"
             label="Conversation details"
             onPress={() =>
@@ -399,6 +411,7 @@ export default function ConversationScreen({
       ) : (
         <FlatList
           ref={list}
+          style={{ backgroundColor: wallpaper?.color ?? C.bg }}
           data={messages}
           keyExtractor={(m) => String(m.id)}
           keyboardShouldPersistTaps="handled"
@@ -555,6 +568,15 @@ export default function ConversationScreen({
         onClose={() => setProfile(null)}
         onOpen={onOpen}
       />
+      {wallpaper && (
+        <ChatWallpaperSheet
+          conversationId={c.id}
+          visible={wallpaperOpen}
+          selected={wallpaper}
+          onClose={() => setWallpaperOpen(false)}
+          onChange={setWallpaper}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 }
