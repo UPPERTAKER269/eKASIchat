@@ -56,7 +56,9 @@ const publicRuntime = {
     process.env.VITE_APP_ID ??
     process.env.EXPO_PUBLIC_APP_ID ??
     "",
-  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
+  // Native releases must use the stable published backend, not a temporary
+  // sandbox preview origin that can sleep or expire.
+  apiBaseUrl: "https://ekasichat-6yp6hzn2.manus.space",
 };
 
 const config: ExpoConfig & { logoUrl: string } = {

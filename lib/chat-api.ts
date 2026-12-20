@@ -33,7 +33,7 @@ export async function api<T>(
     ...(options.body !== undefined
       ? { body: JSON.stringify(options.body) }
       : {}),
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(12000),
   });
   const data = await response
     .json()
