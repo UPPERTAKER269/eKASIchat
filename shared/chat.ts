@@ -6,6 +6,7 @@ export interface PublicUser {
   avatarUrl: string | null;
   lastSeen: string | null;
   online: boolean;
+  verified: boolean;
   showLastSeen?: boolean;
 }
 export interface Me extends PublicUser {
@@ -13,6 +14,7 @@ export interface Me extends PublicUser {
   notifications: boolean;
   readReceipts: boolean;
   showLastSeen: boolean;
+  canVerifyUsers: boolean;
 }
 export interface Message {
   id: number;

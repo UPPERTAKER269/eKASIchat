@@ -15,6 +15,13 @@
       "when": 1797676979286,
       "tag": "0001_sticky_squirrel_girl",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797896013306,
+      "tag": "0002_add_verified_badges",
+      "breakpoints": true
     }
   ]
 }

@@ -101,9 +101,25 @@ export function createChatRouter(service = new ChatService()) {
   router.get(
     "/users/:id",
     asyncRoute(async (req, res) => {
+      const account = await service.account(numericId(req.params.id));
+      res.json(await service.publicUser(account));
+    }),
+  );
+  router.get(
+    "/admin/verification/users",
+    asyncRoute(async (_req, res) => {
+      res.json(await service.verificationUsers(userId(res)));
+    }),
+  );
+  router.patch(
+    "/admin/verification/users/:id",
+    asyncRoute(async (req, res) => {
+      const input = z.object({ verified: z.boolean() }).strict().parse(req.body);
       res.json(
-        await service.publicUser(
-          await service.account(numericId(req.params.id)),
+        await service.setVerified(
+          userId(res),
+          numericId(req.params.id),
+          input.verified,
         ),
       );
     }),

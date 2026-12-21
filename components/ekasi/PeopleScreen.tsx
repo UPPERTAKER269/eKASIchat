@@ -42,9 +42,12 @@ export function UserRow({
     >
       <Avatar name={user.name} url={user.avatarUrl} online={user.online} />
       <View style={{ flex: 1, gap: 5 }}>
-        <Text style={{ fontSize: 15, fontWeight: "600", color: C.ink }}>
-          {user.name}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <Text style={{ fontSize: 15, fontWeight: "600", color: C.ink }}>
+            {user.name}
+          </Text>
+          {user.verified ? <Icon name="checkmark-circle" size={16} color="#1687E8" /> : null}
+        </View>
         <Text style={{ fontSize: 12, color: C.muted }}>@{user.username}</Text>
       </View>
       {selected !== undefined ? (
@@ -209,9 +212,12 @@ export function ProfileSheet({
               size={88}
               online={user.online}
             />
-            <Text style={{ fontSize: 25, fontWeight: "700", color: C.ink }}>
-              {user.name}
-            </Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={{ fontSize: 25, fontWeight: "700", color: C.ink }}>
+                {user.name}
+              </Text>
+              {user.verified ? <Icon name="checkmark-circle" size={22} color="#1687E8" /> : null}
+            </View>
             <Text style={s.body}>@{user.username}</Text>
             <Text style={{ fontSize: 12, color: C.forest }}>
               {user.online

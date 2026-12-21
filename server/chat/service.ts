@@ -28,6 +28,7 @@ import { mediaKind, putMedia, signMedia, validateMedia } from "./storage";
 type DB = Awaited<ReturnType<typeof database>>;
 type Executor = Pick<DB, "select" | "update" | "insert" | "delete">;
 type MessageRow = typeof messages.$inferSelect;
+export const VERIFICATION_ADMIN_EMAIL = "vukahleproductions@gmail.com";
 export class ChatService {
   online = new Set<number>();
   changed: (conversationId?: number, userIds?: number[]) => Promise<void> =
@@ -73,6 +74,8 @@ export class ChatService {
       lastSeen: row.showLastSeen ? row.lastSeen.toISOString() : null,
       online: row.showLastSeen && this.online.has(row.id),
       showLastSeen: row.showLastSeen,
+      verified:
+        row.verified || row.email.trim().toLowerCase() === VERIFICATION_ADMIN_EMAIL,
     };
   }
   async me(row: ChatAccount): Promise<Me> {
@@ -82,7 +85,26 @@ export class ChatService {
       notifications: row.notifications,
       readReceipts: row.readReceipts,
       showLastSeen: row.showLastSeen,
+      canVerifyUsers:
+        row.email.trim().toLowerCase() === VERIFICATION_ADMIN_EMAIL,
     };
+  }
+  async verificationUsers(adminId: number) {
+    const admin = await this.account(adminId);
+    if (admin.email.trim().toLowerCase() !== VERIFICATION_ADMIN_EMAIL)
+      throw new ChatError(403, "Verification management is restricted to the owner account.");
+    const db = await database();
+    const rows = await db.select().from(accounts).orderBy(asc(accounts.username)).limit(1000);
+    return Promise.all(rows.map((row) => this.publicUser(row)));
+  }
+  async setVerified(adminId: number, targetId: number, verified: boolean) {
+    const admin = await this.account(adminId);
+    if (admin.email.trim().toLowerCase() !== VERIFICATION_ADMIN_EMAIL)
+      throw new ChatError(403, "Verification management is restricted to the owner account.");
+    await this.account(targetId);
+    const db = await database();
+    await db.update(accounts).set({ verified }).where(eq(accounts.id, targetId));
+    return this.publicUser(await this.account(targetId));
   }
   async ownAvatar(key: string, ownerId: number) {
     const db = await database();

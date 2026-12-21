@@ -13,6 +13,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import Constants from 'expo-constants';
 import { useChat } from '@/lib/chat-context';
+import type { PublicUser } from '@/shared/chat';
 import { api, uploadAsset } from '@/lib/chat-api';
 import {
   configureNotificationPresentation,
@@ -23,7 +24,7 @@ import {
 import { Avatar, Button, C, Field, Icon, IconButton, Notice, Sheet, Wordmark, s } from './ui';
 
 type SettingKey = 'notifications' | 'showLastSeen' | 'readReceipts';
-type Panel = 'profile' | 'password' | 'privacy' | 'about' | 'logout' | 'notifications' | null;
+type Panel = 'profile' | 'password' | 'privacy' | 'about' | 'logout' | 'notifications' | 'verification' | null;
 type IconName = React.ComponentProps<typeof Icon>['name'];
 
 function messageOf(cause: unknown, fallback = 'Something went wrong. Please try again.') {
@@ -99,13 +100,15 @@ export default function SettingsScreen() {
   const [deviceBusy, setDeviceBusy] = useState(false);
   const [deviceResult, setDeviceResult] = useState<DeviceNotificationResult | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [verificationUsers, setVerificationUsers] = useState<PublicUser[]>([]);
+  const [verificationBusy, setVerificationBusy] = useState(false);
   // Synchronous locks prevent duplicate requests before React renders disabled controls.
   const operation = useRef(false);
   const settingOperation = useRef(false);
   const deviceOperation = useRef(false);
   const notificationsEnabled = overrides.notifications ?? me?.notifications ?? false;
   const editingBusy = profileBusy || avatarBusy;
-  const anyBusy = editingBusy || passwordBusy || logoutBusy || !!pendingSetting || deviceBusy;
+  const anyBusy = editingBusy || passwordBusy || logoutBusy || !!pendingSetting || deviceBusy || verificationBusy;
   const version = Constants.expoConfig?.version ?? 'Version unavailable';
 
   useEffect(() => {
@@ -139,6 +142,35 @@ export default function SettingsScreen() {
       setShowPassword(false);
     }
     setPanel(next);
+    if (next === 'verification') void loadVerificationUsers();
+  }
+
+  async function loadVerificationUsers() {
+    setVerificationBusy(true);
+    setError(null);
+    try {
+      setVerificationUsers(await api<PublicUser[]>('/admin/verification/users'));
+    } catch (cause) {
+      setError(messageOf(cause, 'Verification accounts could not be loaded.'));
+    } finally {
+      setVerificationBusy(false);
+    }
+  }
+
+  async function setUserVerified(user: PublicUser) {
+    setVerificationBusy(true);
+    setError(null);
+    try {
+      const updated = await api<PublicUser>(`/admin/verification/users/${user.id}`, {
+        method: 'PATCH',
+        body: { verified: !user.verified },
+      });
+      setVerificationUsers(rows => rows.map(row => row.id === updated.id ? updated : row));
+    } catch (cause) {
+      setError(messageOf(cause, 'The verification change could not be saved.'));
+    } finally {
+      setVerificationBusy(false);
+    }
   }
 
   async function refreshProfile() {
@@ -487,6 +519,12 @@ export default function SettingsScreen() {
           <SettingRow icon="log-out-outline" title="Log out" detail="You can come back anytime" onPress={() => openPanel('logout')} disabled={anyBusy} danger last />
         </Section>
 
+        {me.canVerifyUsers ? (
+          <Section title="OWNER TOOLS">
+            <SettingRow icon="checkmark-circle-outline" title="Verify people" detail="Manage blue verified badges for registered accounts" onPress={() => openPanel('verification')} disabled={anyBusy} last />
+          </Section>
+        ) : null}
+
         <View style={styles.footer}>
           <Text style={styles.footerBrand}>eKASIchat <Text style={{ color: C.muted, fontWeight: '400' }}>by Vukahle Productions</Text></Text>
           <Text style={styles.footerTagline}>CONNECT. CHAT. BELONG.</Text>
@@ -563,6 +601,28 @@ export default function SettingsScreen() {
         )}
       </Sheet>
 
+      <Sheet visible={panel === 'verification'} title="Verify people" onClose={closePanel}>
+        <Text style={s.body}>Only the owner account can manage these badges. Changes apply to real registered eKASIchat accounts.</Text>
+        {verificationBusy && <ActivityIndicator color={C.forest} />}
+        {verificationUsers.map(user => (
+          <View key={user.id} style={[styles.settingRow, styles.rowBorder]}>
+            <Avatar name={user.name} url={user.avatarUrl} size={42} />
+            <View style={styles.rowCopy}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                <Text style={styles.rowTitle}>{user.name}</Text>
+                {user.verified ? <Icon name="checkmark-circle" size={17} color="#1687E8" /> : null}
+              </View>
+              <Text style={styles.rowDetail}>@{user.username}</Text>
+            </View>
+            <Pressable accessibilityRole="switch" accessibilityState={{ checked: user.verified }} onPress={() => void setUserVerified(user)} disabled={verificationBusy} style={[styles.badgeToggle, user.verified && styles.badgeToggleOn]}>
+              <Text style={styles.badgeToggleText}>{user.verified ? 'Verified' : 'Verify'}</Text>
+            </Pressable>
+          </View>
+        ))}
+        {!verificationBusy && verificationUsers.length === 0 ? <Text style={s.body}>No registered accounts are available.</Text> : null}
+        {sheetError}
+      </Sheet>
+
       <Sheet visible={panel === 'privacy'} title="Your privacy" onClose={closePanel}>
         <View style={styles.infoHero}><Icon name="shield-checkmark-outline" size={31} color={C.forest} /><Text style={styles.infoTitle}>Private spaces, clear boundaries.</Text></View>
         <Text style={s.body}>Your account is authenticated, and the server checks who can access conversations, messages, group actions, and private media. Conversation membership controls who can read or send messages.</Text>
@@ -617,6 +677,9 @@ const styles = StyleSheet.create({
   rowCopy: { flex: 1, minWidth: 0, gap: 4 },
   rowTitle: { color: C.ink, fontWeight: '600', fontSize: 14 },
   rowDetail: { color: C.muted, fontSize: 11, lineHeight: 16 },
+  badgeToggle: { paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14, backgroundColor: C.pale },
+  badgeToggleOn: { backgroundColor: '#E6F3FF' },
+  badgeToggleText: { color: '#1687E8', fontSize: 11, fontWeight: '700' },
   switchArea: { minHeight: 44, minWidth: 51, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 5 },
   switch: { minHeight: 44 },
   feedback: { gap: 0 },

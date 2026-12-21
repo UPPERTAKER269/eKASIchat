@@ -34,6 +34,7 @@ export const chatAccounts = mysqlTable("chat_accounts", {
   name: varchar("name", { length: 80 }).notNull(),
   bio: varchar("bio", { length: 300 }).notNull().default(""),
   avatarKey: varchar("avatarKey", { length: 255 }),
+  verified: boolean("verified").notNull().default(false),
   notifications: boolean("notifications").notNull().default(true),
   readReceipts: boolean("readReceipts").notNull().default(true),
   showLastSeen: boolean("showLastSeen").notNull().default(true),
