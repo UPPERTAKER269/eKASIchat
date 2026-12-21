@@ -1,4 +1,5 @@
 import "dotenv/config";
+import path from "node:path";
 import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
@@ -14,6 +15,7 @@ import { attachChatSockets } from "../chat/socket";
 
 async function startServer() {
   const app = express();
+  app.set("trust proxy", 1);
   const server = createServer(app);
 
   app.use(createCorsMiddleware());
@@ -40,6 +42,20 @@ async function startServer() {
       createContext,
     }),
   );
+
+  const webDist = path.join(process.cwd(), "web-dist");
+  app.use(express.static(webDist, { index: "index.html" }));
+  app.get("/privacy", (_req, res, next) => {
+    res.sendFile(path.join(webDist, "privacy.html"), (error) => {
+      if (error) next(error);
+    });
+  });
+  app.get("*", (req, res, next) => {
+    if (req.path.startsWith("/api/") || req.path.includes(".")) return next();
+    res.sendFile(path.join(webDist, "index.html"), (error) => {
+      if (error) next(error);
+    });
+  });
 
   const port = parseInt(process.env.PORT || "3000");
   server.listen(port, () => {
