@@ -59,6 +59,10 @@ const publicRuntime = {
   // Native releases must use the stable published backend, not a temporary
   // sandbox preview origin that can sleep or expire.
   apiBaseUrl: "https://ekasichat-6yp6hzn2.manus.space",
+  // Supabase publishable configuration is browser-safe and avoids a blocking
+  // backend request before the app can restore its local session.
+  supabaseUrl: "https://fjexianqbhoiwpmeqixd.supabase.co",
+  supabaseAnonKey: "sb_publishable_4Ic5FYRyWQuD6mIyseyOJg_pjCT0nWS",
 };
 
 const config: ExpoConfig & { logoUrl: string } = {

@@ -2,6 +2,7 @@ import "react-native-url-polyfill/auto";
 import { AppState, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
+import Constants from "expo-constants";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { api } from "./chat-api";
 import type { AuthConfig } from "@/shared/chat";
@@ -37,11 +38,22 @@ const secureStorage = {
 };
 let client: SupabaseClient | null = null;
 let pending: Promise<SupabaseClient> | null = null;
+const bundledConfig = (Constants.expoConfig?.extra ?? {}) as {
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+};
 export async function getSupabase(): Promise<SupabaseClient> {
   if (client) return client;
   if (pending) return pending;
   pending = (async () => {
-    const config = await api<AuthConfig>("/auth/config");
+    const config =
+      bundledConfig.supabaseUrl && bundledConfig.supabaseAnonKey
+        ? {
+            configured: true,
+            url: bundledConfig.supabaseUrl,
+            anonKey: bundledConfig.supabaseAnonKey,
+          }
+        : await api<AuthConfig>("/auth/config");
     if (!config.configured)
       throw new Error(
         "Supabase sign-in is not connected. Please check your project settings.",
