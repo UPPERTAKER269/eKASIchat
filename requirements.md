@@ -13,6 +13,8 @@ Build an Expo native mobile app for Android and iPhone, with a responsive web Pr
 - Create groups, name/photo, add and remove members with admin authorization.
 - Unread counters, new-message notifications, notification settings and privacy controls for last seen/read receipts.
 - One-to-one real-time voice and video calls from private conversation headers, with incoming-call answer/decline, mute, camera toggle and hang-up controls.
+- Local-first chat behavior: messages display from device-local storage immediately; browser storage uses IndexedDB/Dexie and native storage uses SQLite. Supabase remains a temporary authenticated relay for cross-device delivery, with relay cleanup only after recipient acknowledgement is implemented.
+- Images should be compressed before upload and videos must be no larger than 5 MB.
 - Authentication and conversation membership authorization on all private reads, writes, sockets and media downloads.
 - Mobile-first one-handed portrait UI, accessible controls, loading/error states and no dead controls.
 

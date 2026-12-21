@@ -34,6 +34,13 @@ import { VoiceRecorder } from "./VoiceRecorder";
 import { useCall } from "@/lib/call-context";
 import { getChatWallpaper, type ChatWallpaper } from "@/lib/chat-wallpapers";
 import { ChatWallpaperSheet } from "./ChatWallpaper";
+import {
+  listLocalMessages,
+  newLocalId,
+  putLocalMessage,
+  removeLocalMessage,
+  type LocalMessage,
+} from "@/lib/local-chat";
 function messageDay(date: string) {
   const d = new Date(date);
   return d.toLocaleDateString(undefined, {
@@ -172,6 +179,16 @@ export default function ConversationScreen({
     void getChatWallpaper(initial.id).then(setWallpaper);
   }, [initial.id]);
   const load = useCallback(async () => {
+    const local = await listLocalMessages(initial.id);
+    if (alive.current && local.length) {
+      setMessages((old) => {
+        const remote = old.filter((m) => !m.localId);
+        return [...remote, ...local].sort((a, b) =>
+          a.createdAt.localeCompare(b.createdAt),
+        );
+      });
+      setLoading(false);
+    }
     const [conversation, rows] = await Promise.all([
       api<Conversation>(`/conversations/${initial.id}`),
       api<Message[]>(`/conversations/${initial.id}/messages`),
@@ -179,8 +196,11 @@ export default function ConversationScreen({
     if (!alive.current) return;
     setC(conversation);
     setMessages((old) => {
-      const earlier = old.filter((m) => rows[0] && m.id < rows[0].id);
-      return [...earlier, ...rows];
+      const pending = old.filter((m) => m.localId);
+      const earlier = old.filter((m) => !m.localId && rows[0] && m.id < rows[0].id);
+      return [...earlier, ...rows, ...pending].sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt),
+      );
     });
     setHasOlder(rows.length === 60);
     setLoading(false);
@@ -250,12 +270,31 @@ export default function ConversationScreen({
     if (!value || busy) return;
     setBusy(true);
     setError("");
+    const localId = newLocalId();
+    const optimistic: LocalMessage = {
+      localId,
+      id: -Date.now(),
+      conversationId: c.id,
+      senderId: me!.id,
+      sender: me!,
+      kind: "text",
+      text: value,
+      mediaUrl: null,
+      fileName: null,
+      duration: null,
+      createdAt: new Date().toISOString(),
+      status: "sent",
+      syncState: "pending",
+    };
     try {
+      await putLocalMessage(optimistic);
+      setMessages((old) => [...old, optimistic]);
+      setText("");
       await api(`/conversations/${c.id}/messages`, {
         method: "POST",
         body: { kind: "text", text: value },
       });
-      setText("");
+      await removeLocalMessage(localId);
       socket?.emit("typing", { conversationId: c.id, isTyping: false });
       await sent();
     } catch (e) {
@@ -413,7 +452,7 @@ export default function ConversationScreen({
           ref={list}
           style={{ backgroundColor: wallpaper?.color ?? C.bg }}
           data={messages}
-          keyExtractor={(m) => String(m.id)}
+          keyExtractor={(m) => m.localId ?? String(m.id)}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1, paddingBottom: 18 }}
           onLayout={() => list.current?.scrollToEnd({ animated: false })}

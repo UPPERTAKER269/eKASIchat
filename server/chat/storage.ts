@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ChatError } from "./common";
 
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 5 * 1024 * 1024;
 const allowed = new Set([
   "image/jpeg",
   "image/png",
@@ -58,12 +59,16 @@ export function validateMedia(data: string, mime: string, avatar: boolean) {
       ].includes(mime))
   )
     throw new ChatError(400, "Unsupported media type.");
+  const maxBytes = mime.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_MEDIA_BYTES;
   const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
   if (
-    data.length > Math.ceil(MAX_MEDIA_BYTES / 3) * 4 ||
-    (data.length / 4) * 3 - padding > MAX_MEDIA_BYTES
+    data.length > Math.ceil(maxBytes / 3) * 4 ||
+    (data.length / 4) * 3 - padding > maxBytes
   )
-    throw new ChatError(413, "File exceeds 20 MB.");
+    throw new ChatError(
+      413,
+      mime.startsWith("video/") ? "Video exceeds 5 MB." : "File exceeds 20 MB.",
+    );
   // Do not use a repeated-group regex on multi-megabyte inputs (V8 can exhaust its stack).
   if (
     !data ||
@@ -73,8 +78,13 @@ export function validateMedia(data: string, mime: string, avatar: boolean) {
   )
     throw new ChatError(400, "Invalid base64 upload.");
   const bytes = Buffer.from(data, "base64");
-  if (!bytes.length || bytes.length > MAX_MEDIA_BYTES)
-    throw new ChatError(413, "File must be between 1 byte and 20 MB.");
+  if (!bytes.length || bytes.length > maxBytes)
+    throw new ChatError(
+      413,
+      mime.startsWith("video/")
+        ? "Video must be between 1 byte and 5 MB."
+        : "File must be between 1 byte and 20 MB.",
+    );
   const ascii = bytes.subarray(0, 512).toString("latin1");
   const hex = bytes.subarray(0, 16).toString("hex");
   const zip = hex.startsWith("504b0304");

@@ -31,6 +31,7 @@ const colors = {
   muted: "#7B8379",
 };
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 5 * 1024 * 1024;
 const EXPIRED_MEDIA =
   "This media could not be loaded. Refresh the conversation to get a new secure link.";
 
@@ -530,9 +531,12 @@ async function checkAttachmentSize(asset: PickedAttachment): Promise<void> {
     throw new Error(
       "This file is empty or cannot be read. Please choose another file.",
     );
-  if (size > MAX_FILE_BYTES)
+  const maxBytes = asset.kind === "video" ? MAX_VIDEO_BYTES : MAX_FILE_BYTES;
+  if (size > maxBytes)
     throw new Error(
-      "Attachments must be 20 MiB or smaller. Please choose a smaller file.",
+      asset.kind === "video"
+        ? "Videos must be 5 MiB or smaller. Please choose a smaller video."
+        : "Attachments must be 20 MiB or smaller. Please choose a smaller file.",
     );
 }
 
@@ -670,7 +674,7 @@ export function AttachmentPicker({
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: [kind === "image" ? "images" : "videos"],
           allowsMultipleSelection: false,
-          quality: 1,
+          quality: kind === "image" ? 0.7 : undefined,
           base64: false,
         });
         if (result.canceled || !mounted.current) return;

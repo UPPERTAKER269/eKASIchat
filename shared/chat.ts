@@ -16,6 +16,7 @@ export interface Me extends PublicUser {
 }
 export interface Message {
   id: number;
+  localId?: string;
   conversationId: number;
   senderId: number;
   sender: PublicUser;
@@ -26,6 +27,8 @@ export interface Message {
   duration: number | null;
   createdAt: string;
   status: "sent" | "delivered" | "read";
+  localMediaUri?: string | null;
+  syncState?: "pending" | "synced";
 }
 export interface Conversation {
   id: number;

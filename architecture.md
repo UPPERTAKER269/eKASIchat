@@ -22,6 +22,9 @@ Considered: Township editorial modernism (0.07), cobalt digital zine (0.04), mon
 - Wordmark: eKASI in bold ink with chat in green/forest; overlapping speech-bubble mark with three connection dots, no phone icon.
 - Brand color: community green #B7E66B.
 
+## Local-first messaging
+Browser messages use Dexie over IndexedDB; Android and iPhone use Expo SQLite because Dexie depends on IndexedDB and is not a native-device database. Conversation screens hydrate from the local store first and optimistically persist outgoing text before the authenticated API relay completes. The relay phase must add a client message ID and recipient acknowledgements so server message/media rows are soft-deleted only after every recipient has durably stored the payload; never delete a relay row merely because the sender uploaded it. The managed runtime storage contract exposes upload/download but not physical object deletion, so permanent file deletion requires the operator storage workflow rather than an invented runtime endpoint. Image picker uploads use compression quality settings and video uploads are capped at 5 MB on both client and server.
+
 ## Release and publishing
 The release target is version 1.0.0 with Android versionCode 1 and iOS buildNumber 1. The Android package is `space.manus.ekasichat.t001468157487437`. Native APK/AAB and iOS builds must be started from the Manus Dashboard so the managed signing credentials are used; private keystores and passwords are never committed or pasted into chat. Uptodown’s official developer console is https://developers.uptodown.com/ and its developer terms are https://en.uptodown.com/developers-zone/services. Uptodown requires a registered and activated Developer Account, accurate application information and materials, contact/support information, age-rating/privacy information, a working installable application, and compliance with its current review/publication criteria.
 
