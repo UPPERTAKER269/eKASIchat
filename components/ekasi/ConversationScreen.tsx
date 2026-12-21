@@ -194,6 +194,15 @@ export default function ConversationScreen({
       api<Message[]>(`/conversations/${initial.id}/messages`),
     ]);
     if (!alive.current) return;
+    await Promise.all(
+      rows.map((message) =>
+        putLocalMessage({
+          ...message,
+          localId: `remote-${message.id}`,
+          syncState: "synced",
+        }),
+      ),
+    );
     setC(conversation);
     setMessages((old) => {
       const pending = old.filter((m) => m.localId);

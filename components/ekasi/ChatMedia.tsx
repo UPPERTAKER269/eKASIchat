@@ -21,6 +21,7 @@ import {
 } from "react-native";
 
 import { api, uploadAsset } from "@/lib/chat-api";
+import { cacheMedia, getCachedMedia } from "@/lib/local-chat";
 import type { Message } from "@shared/chat";
 
 const colors = {
@@ -74,6 +75,36 @@ function useCachedVoiceUri(messageId: number, remoteUri: string) {
       mounted = false;
     };
   }, [messageId, remoteUri]);
+  return source;
+}
+
+function useCachedMediaUri(
+  messageId: number,
+  remoteUri: string,
+  enabled: boolean,
+) {
+  const [source, setSource] = useState(remoteUri);
+  useEffect(() => {
+    let mounted = true;
+    if (!enabled || !remoteUri) {
+      setSource(remoteUri);
+      return () => {
+        mounted = false;
+      };
+    }
+    void (async () => {
+      try {
+        const cached = await getCachedMedia(messageId);
+        const localUri = cached ?? (await cacheMedia(messageId, remoteUri));
+        if (mounted) setSource(localUri);
+      } catch {
+        if (mounted) setSource(remoteUri);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [enabled, messageId, remoteUri]);
   return source;
 }
 
@@ -399,24 +430,29 @@ export interface MessageMediaProps {
 }
 
 export function MessageMedia({ message, onError }: MessageMediaProps) {
+  const uri = message.mediaUrl ?? "";
+  const cachedUri = useCachedMediaUri(
+    message.id,
+    uri,
+    message.kind === "image" || message.kind === "video",
+  );
   if (message.kind === "text") return null;
   if (!message.mediaUrl) return <UnavailableMedia onError={onError} />;
 
   // Message intentionally has no mediaId. A message id must never be used as a
   // media id to refresh a signed URL; the parent can refetch its messages instead.
-  const uri = message.mediaUrl;
   const key = `${message.id}:${uri}`;
   if (message.kind === "image")
     return (
       <ImageMessage
         key={key}
-        uri={uri}
+        uri={cachedUri}
         name={message.fileName}
         onError={onError}
       />
     );
   if (message.kind === "video")
-    return <VideoMessage key={key} uri={uri} onError={onError} />;
+    return <VideoMessage key={key} uri={cachedUri} onError={onError} />;
   if (message.kind === "voice")
     return (
       <VoiceMessage

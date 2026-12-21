@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import Dexie, { type Table } from "dexie";
 import * as SQLite from "expo-sqlite";
+import * as FileSystem from "expo-file-system/legacy";
 import type { Message } from "@/shared/chat";
 
 export type LocalMessage = Message & {
@@ -8,6 +9,8 @@ export type LocalMessage = Message & {
   localMediaUri?: string | null;
   syncState: "pending" | "synced";
 };
+
+type LocalMedia = { messageId: string; uri: string; blob?: Blob };
 
 const schema = {
   localId: "&localId",
@@ -17,9 +20,13 @@ const schema = {
 
 class WebChatDatabase extends Dexie {
   messages!: Table<LocalMessage, string>;
+  media!: Table<LocalMedia, string>;
   constructor() {
     super("ekasichat-local");
-    this.version(1).stores({ messages: "&localId, conversationId, createdAt" });
+    this.version(1).stores({
+      messages: "&localId, conversationId, createdAt",
+      media: "&messageId",
+    });
   }
 }
 
@@ -44,6 +51,10 @@ async function getNativeDb() {
         );
         CREATE INDEX IF NOT EXISTS local_messages_conversation_idx
           ON local_messages (conversationId, createdAt);
+        CREATE TABLE IF NOT EXISTS local_media (
+          messageId TEXT PRIMARY KEY NOT NULL,
+          uri TEXT NOT NULL
+        );
       `);
       nativeDb = db;
       return db;
@@ -110,4 +121,43 @@ export async function clearLocalMessages() {
   }
   const db = await getNativeDb();
   await db.runAsync("DELETE FROM local_messages");
+}
+
+export async function getCachedMedia(messageId: number) {
+  const key = String(messageId);
+  if (Platform.OS === "web") {
+    const row = await getWebDb().media.get(key);
+    if (!row) return null;
+    return row.blob ? URL.createObjectURL(row.blob) : row.uri;
+  }
+  const db = await getNativeDb();
+  const rows = await db.getAllAsync<{ uri: string }>(
+    "SELECT uri FROM local_media WHERE messageId = ?",
+    key,
+  );
+  return rows[0]?.uri ?? null;
+}
+
+export async function cacheMedia(messageId: number, remoteUri: string) {
+  const existing = await getCachedMedia(messageId);
+  if (existing) return existing;
+  const key = String(messageId);
+  if (Platform.OS === "web") {
+    const response = await fetch(remoteUri);
+    if (!response.ok) throw new Error("Unable to cache media locally.");
+    const blob = await response.blob();
+    await getWebDb().media.put({ messageId: key, uri: remoteUri, blob });
+    return URL.createObjectURL(blob);
+  }
+  const directory = `${FileSystem.documentDirectory ?? ""}ekasi-media/`;
+  await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+  const target = `${directory}${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+  const downloaded = await FileSystem.downloadAsync(remoteUri, target);
+  const db = await getNativeDb();
+  await db.runAsync(
+    "INSERT OR REPLACE INTO local_media (messageId, uri) VALUES (?, ?)",
+    key,
+    downloaded.uri,
+  );
+  return downloaded.uri;
 }
