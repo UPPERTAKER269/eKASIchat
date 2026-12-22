@@ -51,7 +51,7 @@ export async function uploadAsset(input: {
   mimeType: string;
   conversationId?: number;
   purpose?: "avatar";
-}): Promise<{ id: number; key: string; url: string }> {
+}): Promise<{ id: number; key: string; mediaPath: string; url: string }> {
   let data: string;
   if (Platform.OS === "web") {
     const response = await fetch(input.uri);

@@ -6,7 +6,7 @@ Types exported from shared/chat.ts:
 PublicUser {id:number, username:string, name:string, bio:string, avatarUrl:string|null, lastSeen:string|null, online:boolean, showLastSeen?:boolean}
 Me extends PublicUser {email:string, notifications:boolean, readReceipts:boolean, showLastSeen:boolean}
 Conversation {id:number, kind:'direct'|'group', name:string, avatarUrl:string|null, peer:PublicUser|null, lastMessage:Message|null, unread:number, members:PublicUser[], adminId:number|null, updatedAt:string}
-Message {id:number, conversationId:number, senderId:number, sender:PublicUser, kind:'text'|'image'|'video'|'document'|'voice', text:string, mediaUrl:string|null, fileName:string|null, duration:number|null, createdAt:string, status:'sent'|'delivered'|'read'}
+Message {id:number, conversationId:number, senderId:number, sender:PublicUser, kind:'text'|'image'|'video'|'document'|'voice', text:string, mediaUrl:string|null, mediaPath?:string|null, fileName:string|null, duration:number|null, createdAt:string, status:'sent'|'delivered'|'read'}
 
 POST /auth/register {email,password,username,name} -> {token,user:Me}
 POST /auth/login {email,password} -> {token,user:Me}
@@ -30,7 +30,8 @@ DELETE /conversations/:id/members/:userId -> {ok:true} (admin only, no removing 
 GET /conversations/:id/messages?before=ID -> Message[] (oldest-first, latest 60)
 POST /conversations/:id/messages {kind,text?,mediaId?,duration?} -> Message
 POST /conversations/:id/read {} -> {ok:true}
-POST /uploads {conversationId?:number,purpose?:'avatar',fileName,mimeType,data:string(base64)} -> {id:number,key:string,url:string}; server limit 20MB, authorization first, media scoped to conversation. Avatar returned url usable; attachments short-lived signed URL.
+POST /uploads {conversationId?:number,purpose?:'avatar',fileName,mimeType,data:string(base64)} -> {id:number,key:string,mediaPath:string,url:string}; server uploads bytes to the private Supabase Storage bucket `chat-media`; Base64 is request transport only and is never stored in MySQL.
+POST /conversations/:id/messages/:messageId/ack {} -> {ok:true,deleted:boolean}; recipient calls only after local message persistence and media download. The server records each recipient acknowledgement and, once all recipients acknowledge, removes the Supabase object at `mediaPath` and deletes the relay message/media rows.
 POST /push-token {token:string} -> {ok:true}
 
 Socket.IO path /api/socket.io, auth {token}, transports polling + websocket. Server connection authenticates and joins user:{id} and authorized conversation rooms. Client emits typing {conversationId,isTyping:boolean} (server membership verifies). Server emits changed {conversationId?:number}, typing {conversationId,userId,isTyping}, presence {userId,online,lastSeen}. On changed refetch conversations and active messages. Client also refetches on reconnect and 20s foreground fallback. Direct conversation status group-aggregated all recipient cursors. Only members receive chat events.

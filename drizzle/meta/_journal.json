@@ -19,8 +19,15 @@
     {
       "idx": 2,
       "version": "5",
-      "when": 1797896013306,
+      "when": 1766345613551,
       "tag": "0002_add_verified_badges",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1766348323000,
+      "tag": "0003_supabase_delivery",
       "breakpoints": true
     }
   ]

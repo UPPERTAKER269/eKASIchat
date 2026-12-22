@@ -77,8 +77,14 @@ export const chatMessages = mysqlTable("chat_messages", {
   text: text("text").notNull(),
   mediaId: int("mediaId").references(() => chatMedia.id).unique(),
   duration: double("duration"),
+  mediaPath: varchar("mediaPath", { length: 255 }),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (t) => [index("chat_messages_conversation_idx").on(t.conversationId, t.id)]);
+export const chatMessageDeliveries = mysqlTable("chat_message_deliveries", {
+  messageId: int("messageId").notNull().references(() => chatMessages.id),
+  userId: int("userId").notNull().references(() => chatAccounts.id),
+  acknowledgedAt: timestamp("acknowledgedAt").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.messageId, t.userId] }), index("chat_delivery_user_idx").on(t.userId)]);
 export const chatContacts = mysqlTable("chat_contacts", {
   ownerId: int("ownerId").notNull().references(() => chatAccounts.id),
   userId: int("userId").notNull().references(() => chatAccounts.id),

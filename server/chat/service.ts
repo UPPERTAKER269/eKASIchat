@@ -18,12 +18,13 @@ import {
   chatMedia as media,
   chatMembers as members,
   chatMessages as messages,
+  chatMessageDeliveries as deliveries,
   chatPushTokens as pushTokens,
   type ChatAccount,
 } from "../../drizzle/schema";
 import type { Conversation, Me, Message, PublicUser } from "../../shared/chat";
 import { ChatError, database, duplicate } from "./common";
-import { mediaKind, putMedia, signMedia, validateMedia } from "./storage";
+import { mediaKind, putMedia, removeMedia, signMedia, validateMedia } from "./storage";
 
 type DB = Awaited<ReturnType<typeof database>>;
 type Executor = Pick<DB, "select" | "update" | "insert" | "delete">;
@@ -231,6 +232,7 @@ export class ChatService {
       kind: row.kind,
       text: row.text,
       mediaUrl: attachment ? await signMedia(attachment.key) : null,
+      mediaPath: row.mediaPath,
       fileName: attachment?.fileName || null,
       duration: row.duration,
       createdAt: row.createdAt.toISOString(),
@@ -559,6 +561,7 @@ export class ChatService {
           kind: input.kind,
           text: input.text?.trim() || "",
           mediaId: input.mediaId || null,
+          mediaPath: input.mediaId ? (await tx.select({ key: media.key }).from(media).where(eq(media.id, input.mediaId)).limit(1))[0]?.key ?? null : null,
           duration: input.duration ?? null,
         })
         .$returningId();
@@ -587,6 +590,31 @@ export class ChatService {
       .where(eq(messages.id, id))
       .limit(1);
     return this.message(row);
+  }
+  async acknowledgeDelivery(messageId: number, userId: number) {
+    const db = await database();
+    const [row] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
+    if (!row) return { ok: true, deleted: true };
+    if (row.senderId === userId)
+      throw new ChatError(403, "Only a recipient can acknowledge delivery.");
+    await this.member(row.conversationId, userId, db);
+    await db.insert(deliveries).values({ messageId, userId }).onDuplicateKeyUpdate({ set: { messageId } });
+    const recipients = await db
+      .select({ id: members.userId })
+      .from(members)
+      .where(and(eq(members.conversationId, row.conversationId), ne(members.userId, row.senderId)));
+    const acknowledgements = await db
+      .select({ id: deliveries.userId })
+      .from(deliveries)
+      .where(eq(deliveries.messageId, messageId));
+    if (acknowledgements.length < recipients.length) return { ok: true, deleted: false };
+    if (row.mediaPath) await removeMedia(row.mediaPath);
+    await db.transaction(async (tx) => {
+      await tx.delete(messages).where(eq(messages.id, messageId));
+      if (row.mediaId) await tx.delete(media).where(eq(media.id, row.mediaId));
+      await tx.delete(deliveries).where(eq(deliveries.messageId, messageId));
+    });
+    return { ok: true, deleted: true };
   }
   async upload(
     userId: number,
@@ -636,7 +664,7 @@ export class ChatService {
         .$returningId();
       return row.id;
     });
-    return { id, key, url: await signMedia(key) };
+    return { id, key, mediaPath: key, url: await signMedia(key) };
   }
   async download(id: number, userId: number) {
     const db = await database();

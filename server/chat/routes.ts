@@ -258,6 +258,18 @@ export function createChatRouter(service = new ChatService()) {
     }),
   );
   router.post(
+    "/conversations/:id/messages/:messageId/ack",
+    asyncRoute(async (req, res) => {
+      const conversationId = numericId(req.params.id);
+      const result = await service.acknowledgeDelivery(
+        numericId(req.params.messageId),
+        userId(res),
+      );
+      if (result.ok && !result.deleted) await service.member(conversationId, userId(res));
+      res.json(result);
+    }),
+  );
+  router.post(
     "/uploads",
     limiter(30, 3600000),
     asyncRoute(async (req, res) => {

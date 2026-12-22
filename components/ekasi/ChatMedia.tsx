@@ -33,6 +33,7 @@ const colors = {
 };
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 5 * 1024 * 1024;
+const SENDIT_URL = "https://sendit-gweunszu.manus.space";
 const EXPIRED_MEDIA =
   "This media could not be loaded. Refresh the conversation to get a new secure link.";
 
@@ -430,7 +431,7 @@ export interface MessageMediaProps {
 }
 
 export function MessageMedia({ message, onError }: MessageMediaProps) {
-  const uri = message.mediaUrl ?? "";
+  const uri = message.localMediaUri || message.mediaUrl || "";
   const cachedUri = useCachedMediaUri(
     message.id,
     uri,
@@ -656,6 +657,12 @@ export function AttachmentPicker({
 
   const choose = async (kind: "image" | "video" | "document") => {
     if (disabled || busy.current) return;
+    if (kind === "video" || kind === "document") {
+      onError("Videos and files are sent via SendIt. Upload there and paste the link back here.");
+      if (Platform.OS === "web") window.open(SENDIT_URL, "_blank", "noopener,noreferrer");
+      else await Linking.openURL(SENDIT_URL);
+      return;
+    }
     busy.current = true;
     targetConversation.current = conversationId;
     uploaded.current = null;
@@ -663,85 +670,30 @@ export function AttachmentPicker({
     setFailure(null);
     setPending("selecting");
     try {
-      let asset: PickedAttachment;
-      if (kind === "document") {
-        const result = await DocumentPicker.getDocumentAsync({
-          type: [
-            "application/pdf",
-            "text/plain",
-            "text/csv",
-            "application/zip",
-            "application/msword",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.ms-excel",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.ms-powerpoint",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-          ],
-          multiple: false,
-          copyToCacheDirectory: true,
-          base64: false,
-        });
-        if (result.canceled || !mounted.current) return;
-        const document = result.assets[0];
-        if (!document) return;
-        asset = {
-          uri: document.uri,
-          fileName: document.name,
-          mimeType:
-            !document.mimeType ||
-            document.mimeType === "application/octet-stream"
-              ? inferMimeType(document.name, "application/octet-stream")
-              : document.mimeType,
-          kind: "document",
-          size: document.size ?? document.file?.size,
-        };
-      } else {
-        // On web the picker must launch directly from a user gesture, without a
-        // permission await first. The browser owns file-picker permissions.
-        if (Platform.OS !== "web") {
-          const permission =
-            await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (!permission.granted)
-            throw new Error(
-              "Photo library permission is needed to attach photos or videos. Allow access in Settings.",
-            );
-        }
-        const result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: [kind === "image" ? "images" : "videos"],
-          allowsMultipleSelection: false,
-          quality: kind === "image" ? 0.7 : undefined,
-          base64: false,
-        });
-        if (result.canceled || !mounted.current) return;
-        const media = result.assets[0];
-        if (!media) return;
-        const fallbackName =
-          media.uri.split(/[/?#]/).filter(Boolean).pop() || "";
-        const fileName =
-          media.fileName ||
-          (fallbackName.includes(".")
-            ? fallbackName
-            : `attachment.${kind === "video" ? "mp4" : "jpg"}`);
-        asset = {
-          uri: media.uri,
-          fileName,
-          mimeType:
-            media.mimeType ||
-            inferMimeType(
-              fileName,
-              kind === "video" ? "video/mp4" : "image/jpeg",
-            ),
-          kind,
-          size: media.fileSize ?? media.file?.size,
-          ...(kind === "video" &&
-          media.duration != null &&
-          Number.isFinite(media.duration) &&
-          media.duration > 0
-            ? { duration: media.duration / 1000 }
-            : {}),
-        };
+      // On web the picker must launch directly from the user gesture.
+      if (Platform.OS !== "web") {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted)
+          throw new Error("Photo library permission is needed to attach photos. Allow access in Settings.");
       }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        allowsMultipleSelection: false,
+        quality: 0.7,
+        base64: false,
+      });
+      if (result.canceled || !mounted.current) return;
+      const media = result.assets[0];
+      if (!media) return;
+      const fallbackName = media.uri.split(/[/?#]/).filter(Boolean).pop() || "";
+      const fileName = media.fileName || (fallbackName.includes(".") ? fallbackName : "attachment.jpg");
+      const asset: PickedAttachment = {
+        uri: media.uri,
+        fileName,
+        mimeType: media.mimeType || inferMimeType(fileName, "image/jpeg"),
+        kind: "image",
+        size: media.fileSize ?? media.file?.size,
+      };
       if (!mounted.current) return;
       setDraft(asset);
       await send(asset, targetConversation.current);

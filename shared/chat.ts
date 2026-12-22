@@ -25,6 +25,7 @@ export interface Message {
   kind: "text" | "image" | "video" | "document" | "voice";
   text: string;
   mediaUrl: string | null;
+  mediaPath?: string | null;
   fileName: string | null;
   duration: number | null;
   createdAt: string;

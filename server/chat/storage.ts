@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { ChatError } from "./common";
 
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
@@ -146,7 +147,43 @@ export function validateMedia(data: string, mime: string, avatar: boolean) {
     );
   return bytes;
 }
-function config() {
+let client: SupabaseClient | null = null;
+function supabase() {
+  const base = process.env.SUPABASE_URL?.trim();
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!base || !key)
+    throw new ChatError(503, "Supabase chat-media storage is not configured.");
+  return (client ??= createClient(base, key, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  }));
+}
+function storagePath(ownerId: number) {
+  return `attachments/${ownerId}/${randomUUID()}`;
+}
+export async function putMedia(bytes: Buffer, mime: string, ownerId: number) {
+  const key = storagePath(ownerId);
+  const { error } = await supabase().storage.from("chat-media").upload(key, bytes, {
+    contentType: mime,
+    upsert: false,
+  });
+  if (error) throw new ChatError(503, "Media upload failed. Please try again.");
+  return key;
+}
+export async function signMedia(key: string) {
+  const { data, error } = await supabase().storage.from("chat-media").createSignedUrl(key, 300);
+  if (error || !data?.signedUrl)
+    throw new ChatError(503, "Media download is temporarily unavailable.");
+  return data.signedUrl;
+}
+export async function removeMedia(key: string) {
+  const { error } = await supabase().storage.from("chat-media").remove([key]);
+  if (error) throw new ChatError(503, "Delivered media could not be removed from storage.");
+}
+/*
+ * Legacy managed-storage configuration is intentionally not used for chat media.
+ * The bucket path is retained in chat_media.key/mediaPath for signed access and cleanup.
+ */
+function legacyConfig() {
   const base = process.env.MANUS_API_URL;
   const key = process.env.MANUS_API_KEY;
   if (!base || !key)
@@ -154,7 +191,7 @@ function config() {
   return { base, key };
 }
 async function presign(path: string, operation: "put" | "get") {
-  const { base, key } = config();
+  const { base, key } = legacyConfig();
   if (!path.startsWith("private/ekasichat/"))
     throw new ChatError(400, "Invalid private media key.");
   const url = new URL(
@@ -184,20 +221,3 @@ async function presign(path: string, operation: "put" | "get") {
     );
   }
 }
-export async function putMedia(bytes: Buffer, mime: string, ownerId: number) {
-  const key = `private/ekasichat/${ownerId}/${randomUUID()}`;
-  const url = await presign(key, "put");
-  try {
-    const response = await fetch(url, {
-      method: "PUT",
-      headers: { "Content-Type": mime },
-      body: new Uint8Array(bytes),
-      signal: AbortSignal.timeout(60000),
-    });
-    if (!response.ok) throw new Error("upload");
-  } catch {
-    throw new ChatError(503, "Media upload failed. Please try again.");
-  }
-  return key;
-}
-export const signMedia = (key: string) => presign(key, "get");

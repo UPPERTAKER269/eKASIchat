@@ -61,8 +61,8 @@ const publicRuntime = {
   apiBaseUrl: "https://ekasichat-6yp6hzn2.manus.space",
   // Supabase publishable configuration is browser-safe and avoids a blocking
   // backend request before the app can restore its local session.
-  supabaseUrl: "https://fjexianqbhoiwpmeqixd.supabase.co",
-  supabaseAnonKey: "sb_publishable_4Ic5FYRyWQuD6mIyseyOJg_pjCT0nWS",
+  supabaseUrl: "https://rtqarvmhuvhehptrahjf.supabase.co",
+  supabaseAnonKey: "sb_publishable_Lz_hxLkLJnNBaDA0EXY33Q_r51Rn1w",
 };
 
 const config: ExpoConfig & { logoUrl: string } = {

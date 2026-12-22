@@ -36,6 +36,7 @@ import { getChatWallpaper, type ChatWallpaper } from "@/lib/chat-wallpapers";
 import { ChatWallpaperSheet } from "./ChatWallpaper";
 import {
   listLocalMessages,
+  cacheMedia,
   newLocalId,
   putLocalMessage,
   removeLocalMessage,
@@ -194,31 +195,48 @@ export default function ConversationScreen({
       api<Message[]>(`/conversations/${initial.id}/messages`),
     ]);
     if (!alive.current) return;
-    await Promise.all(
-      rows.map((message) =>
-        putLocalMessage({
+    const localRows = await Promise.all(
+      rows.map(async (message) => {
+        let localMediaUri: string | null = null;
+        if (message.mediaUrl) {
+          try {
+            localMediaUri = await cacheMedia(message.id, message.mediaUrl);
+          } catch {
+            // Do not acknowledge an attachment until its local download succeeds.
+          }
+        }
+        const saved = {
           ...message,
+          localMediaUri,
           localId: `remote-${message.id}`,
-          syncState: "synced",
-        }),
-      ),
+          syncState: "synced" as const,
+        };
+        await putLocalMessage(saved);
+        if (message.senderId !== me?.id && (!message.mediaUrl || localMediaUri)) {
+          await api(`/conversations/${initial.id}/messages/${message.id}/ack`, {
+            method: "POST",
+            body: {},
+          });
+        }
+        return saved;
+      }),
     );
     setC(conversation);
     setMessages((old) => {
       const pending = old.filter((m) => m.localId);
       const earlier = old.filter((m) => !m.localId && rows[0] && m.id < rows[0].id);
-      return [...earlier, ...rows, ...pending].sort((a, b) =>
+      return [...earlier, ...localRows, ...pending].sort((a, b) =>
         a.createdAt.localeCompare(b.createdAt),
       );
     });
-    setHasOlder(rows.length === 60);
+    setHasOlder(localRows.length === 60);
     setLoading(false);
     if (AppState.currentState === "active")
       await api(`/conversations/${initial.id}/read`, {
         method: "POST",
         body: {},
       });
-  }, [initial.id]);
+  }, [initial.id, me?.id]);
   useEffect(() => {
     alive.current = true;
     setMessages([]);
