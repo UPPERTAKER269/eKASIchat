@@ -42,6 +42,8 @@ const bundledConfig = (Constants.expoConfig?.extra ?? {}) as {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
 };
+// The APK receives only the public Supabase URL and publishable/anon key through
+// Expo extra. SUPABASE_SERVICE_ROLE_KEY is never read by this module.
 export async function getSupabase(): Promise<SupabaseClient> {
   if (client) return client;
   if (pending) return pending;
